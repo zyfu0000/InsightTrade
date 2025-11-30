@@ -381,6 +381,49 @@ const routes: RouteRecordRaw[] = [
       }
     ]
   },
+  {
+    path: '/tools',
+    name: 'Tools',
+    component: () => import('@/layouts/BasicLayout.vue'),
+    meta: {
+      title: '智能工具',
+      icon: 'Tools',
+      requiresAuth: true,
+      transition: 'fade'
+    },
+    children: [
+      {
+        path: 'youtube',
+        name: 'YouTubeAnalysis',
+        component: () => import('@/views/Tools/YouTubeAnalysis.vue'),
+        meta: {
+          title: 'YouTube 视频分析',
+          icon: 'VideoPlay',
+          requiresAuth: true
+        }
+      },
+      {
+        path: 'xtweets',
+        name: 'XTweetAnalysis',
+        component: () => import('@/views/Tools/XTweetAnalysis.vue'),
+        meta: {
+          title: 'X 推文分析',
+          icon: 'ChatDotSquare',
+          requiresAuth: true
+        }
+      },
+      {
+        path: 'knowledge',
+        name: 'KnowledgeBase',
+        component: () => import('@/views/Tools/KnowledgeBase.vue'),
+        meta: {
+          title: 'RAG 知识库',
+          icon: 'FolderOpened',
+          requiresAuth: true
+        }
+      }
+    ]
+  },
 
   {
     path: '/:pathMatch(.*)*',

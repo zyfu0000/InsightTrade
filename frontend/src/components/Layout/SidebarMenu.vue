@@ -47,8 +47,17 @@
       <template #title>模拟交易</template>
     </el-menu-item>
 
+    <el-sub-menu index="/tools">
+      <template #title>
+        <el-icon><Tools /></el-icon>
+        <span>智能工具</span>
+      </template>
+      <el-menu-item index="/tools/youtube">YouTube 视频分析</el-menu-item>
+      <el-menu-item index="/tools/xtweets">X 推文分析</el-menu-item>
+      <el-menu-item index="/tools/knowledge">RAG 知识库</el-menu-item>
+    </el-sub-menu>
 
-    <!-- 分析报告已移至“股票分析”子菜单，保留注释便于追踪 -->
+    <!-- 分析报告已移至"股票分析"子菜单，保留注释便于追踪 -->
     <!--
     <el-menu-item index="/reports">
       <el-icon><Document /></el-icon>
@@ -112,7 +121,8 @@ import {
   /* Document 移除：不再使用顶级分析报告菜单图标 */
   Setting,
   InfoFilled,
-  CreditCard
+  CreditCard,
+  Tools
 } from '@element-plus/icons-vue'
 
 const route = useRoute()

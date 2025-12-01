@@ -52,6 +52,7 @@
         <el-icon><Tools /></el-icon>
         <span>智能工具</span>
       </template>
+      <el-menu-item index="/tools/youtube-browser">YouTube 视频浏览器</el-menu-item>
       <el-menu-item index="/tools/youtube">YouTube 视频分析</el-menu-item>
       <el-menu-item index="/tools/xtweets">X 推文分析</el-menu-item>
       <el-menu-item index="/tools/knowledge">RAG 知识库</el-menu-item>

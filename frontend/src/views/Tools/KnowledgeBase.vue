@@ -325,8 +325,8 @@ const loadKnowledgeBases = async () => {
   loading.value = true
   try {
     const response = await listKnowledgeBases()
-    if (response.data.success) {
-      knowledgeBases.value = response.data.data
+    if (response.success) {
+      knowledgeBases.value = response.data
       ElMessage.success('知识库列表已刷新')
     }
   } catch (error: any) {
@@ -350,8 +350,8 @@ const loadDocuments = async () => {
   loadingDocs.value = true
   try {
     const response = await getDocuments(selectedKB.value)
-    if (response.data.success) {
-      documents.value = response.data.data
+    if (response.success) {
+      documents.value = response.data
     }
   } catch (error: any) {
     ElMessage.error(error.message || '加载文档列表失败')
@@ -375,7 +375,7 @@ const createKB = async () => {
 
   try {
     const response = await createKnowledgeBase(createForm.kb_name)
-    if (response.data.success) {
+    if (response.success) {
       ElMessage.success('知识库创建成功')
       createKBVisible.value = false
       await loadKnowledgeBases()
@@ -393,7 +393,7 @@ const deleteKB = async (kbName: string) => {
       type: 'warning'
     })
     const response = await deleteKnowledgeBase(kbName)
-    if (response.data.success) {
+    if (response.success) {
       ElMessage.success('知识库已删除')
       if (selectedKB.value === kbName) {
         selectedKB.value = ''
@@ -429,8 +429,8 @@ const addDocuments = async () => {
       kb_name: selectedKB.value,
       documents: docs
     })
-    if (response.data.success) {
-      ElMessage.success(`成功添加 ${response.data.data.count} 个文档`)
+    if (response.success) {
+      ElMessage.success(`成功添加 ${response.data.count} 个文档`)
       addDocVisible.value = false
       await loadDocuments()
       await loadKnowledgeBases()
@@ -449,7 +449,7 @@ const deleteDoc = async (docId: string) => {
       type: 'warning'
     })
     const response = await deleteDocuments(selectedKB.value, [docId])
-    if (response.data.success) {
+    if (response.success) {
       ElMessage.success('文档已删除')
       await loadDocuments()
       await loadKnowledgeBases()
@@ -476,8 +476,8 @@ const queryKnowledge = async () => {
       query: queryForm.query,
       top_k: queryForm.top_k
     })
-    if (response.data.success) {
-      queryResults.value = response.data.data
+    if (response.success) {
+      queryResults.value = response.data
       activeTab.value = 'results'
       ElMessage.success('检索完成')
     }

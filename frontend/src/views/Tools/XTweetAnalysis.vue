@@ -313,11 +313,11 @@ const analyzeTweets = async () => {
 
   try {
     const response = await analyzeXTweets(analysisForm)
-    if (response.data.success) {
-      result.value = response.data.data
+    if (response.success) {
+      result.value = response.data
       ElMessage.success('推文分析完成！')
     } else {
-      ElMessage.error(response.data.message || '分析失败')
+      ElMessage.error(response.message || '分析失败')
     }
   } catch (error: any) {
     ElMessage.error(error.message || '分析失败，请重试')
@@ -330,8 +330,8 @@ const analyzeTweets = async () => {
 const showHistory = async () => {
   try {
     const response = await getXAnalysisHistory()
-    if (response.data.success) {
-      historyList.value = response.data.data
+    if (response.success) {
+      historyList.value = response.data
       historyVisible.value = true
     }
   } catch (error: any) {

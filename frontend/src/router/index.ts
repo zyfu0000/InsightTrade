@@ -393,6 +393,16 @@ const routes: RouteRecordRaw[] = [
     },
     children: [
       {
+        path: 'youtube-browser',
+        name: 'YouTubeBrowser',
+        component: () => import('@/views/Tools/YouTubeBrowser.vue'),
+        meta: {
+          title: 'YouTube 视频浏览器',
+          icon: 'VideoPlay',
+          requiresAuth: true
+        }
+      },
+      {
         path: 'youtube',
         name: 'YouTubeAnalysis',
         component: () => import('@/views/Tools/YouTubeAnalysis.vue'),

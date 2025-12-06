@@ -52,10 +52,10 @@
         <el-icon><Tools /></el-icon>
         <span>智能工具</span>
       </template>
-      <el-menu-item index="/tools/youtube-browser">YouTube 视频浏览器</el-menu-item>
-      <el-menu-item index="/tools/youtube">YouTube 视频分析</el-menu-item>
-      <el-menu-item index="/tools/xtweets">X 推文分析</el-menu-item>
-      <el-menu-item index="/tools/knowledge">RAG 知识库</el-menu-item>
+      <el-menu-item index="/tools/youtube">YouTube视频解读</el-menu-item>
+      <el-menu-item index="/tools/youtube-browser">YouTube视频浏览</el-menu-item>
+      <el-menu-item index="/tools/xtweets">X推文分析</el-menu-item>
+      <el-menu-item index="/tools/knowledge">知识库</el-menu-item>
     </el-sub-menu>
 
     <!-- 分析报告已移至"股票分析"子菜单，保留注释便于追踪 -->

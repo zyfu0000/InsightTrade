@@ -156,3 +156,109 @@ export const getChannelVideos = (channelId: string, maxResults = 20): Promise<Ap
     params: { max_results: maxResults }
   }) as Promise<ApiResponse<YouTubeVideo[]>>
 }
+
+// ==================== 报告任务相关接口 ====================
+
+// 创建报告任务请求
+export interface CreateReportTaskRequest {
+  days_range: number  // 分析天数范围 (1-3天)
+  channel_limit?: number  // 频道数量限制
+}
+
+// 创建报告任务响应
+export interface CreateReportTaskResponse {
+  task_id: string
+  status: string
+  message: string
+}
+
+// 报告任务信息
+export interface YouTubeReportTask {
+  task_id: string
+  user_id: string
+  task_type: string
+  status: 'pending' | 'processing' | 'completed' | 'failed'
+  progress: number
+  progress_message?: string
+  days_range: number
+  channel_limit: number
+  created_at: string
+  started_at?: string
+  completed_at?: string
+  result?: YouTubeReportResult
+  error_message?: string
+  stock_code: string  // 用于任务中心显示
+  stock_name: string  // 用于任务中心显示
+}
+
+// 报告结果
+export interface YouTubeReportResult {
+  report: string
+  total_channels: number
+  total_videos: number
+  days_range: number
+}
+
+// 报告任务列表响应
+export interface ReportTaskListResponse {
+  tasks: YouTubeReportTask[]
+  total: number
+  page: number
+  page_size: number
+}
+
+/**
+ * 创建 YouTube 解读报告任务
+ */
+export const createReportTask = (data: CreateReportTaskRequest): Promise<ApiResponse<CreateReportTaskResponse>> => {
+  return request({
+    url: '/api/youtube/report/create',
+    method: 'post',
+    data
+  }) as Promise<ApiResponse<CreateReportTaskResponse>>
+}
+
+/**
+ * 获取报告任务列表
+ */
+export const getReportTasks = (params?: {
+  status?: string
+  page?: number
+  page_size?: number
+}): Promise<ApiResponse<ReportTaskListResponse>> => {
+  return request({
+    url: '/api/youtube/report/tasks',
+    method: 'get',
+    params
+  }) as Promise<ApiResponse<ReportTaskListResponse>>
+}
+
+/**
+ * 获取报告任务详情
+ */
+export const getReportTask = (taskId: string): Promise<ApiResponse<YouTubeReportTask>> => {
+  return request({
+    url: `/api/youtube/report/tasks/${taskId}`,
+    method: 'get'
+  }) as Promise<ApiResponse<YouTubeReportTask>>
+}
+
+/**
+ * 获取报告任务结果
+ */
+export const getReportTaskResult = (taskId: string): Promise<ApiResponse<YouTubeReportResult>> => {
+  return request({
+    url: `/api/youtube/report/tasks/${taskId}/result`,
+    method: 'get'
+  }) as Promise<ApiResponse<YouTubeReportResult>>
+}
+
+/**
+ * 删除报告任务
+ */
+export const deleteReportTask = (taskId: string): Promise<ApiResponse<null>> => {
+  return request({
+    url: `/api/youtube/report/tasks/${taskId}`,
+    method: 'delete'
+  }) as Promise<ApiResponse<null>>
+}

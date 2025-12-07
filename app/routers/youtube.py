@@ -2,7 +2,7 @@
 YouTube 视频分析 API 路由
 """
 from fastapi import APIRouter, HTTPException, Depends, Query
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from typing import Optional, List
 from datetime import datetime
 from app.tools.youtube_tool import (
@@ -12,6 +12,7 @@ from app.tools.youtube_tool import (
     get_cache_file_path
 )
 from app.services.youtube_oauth_service import youtube_oauth_service
+from app.services.youtube_report_service import get_youtube_report_service
 from app.routers.auth_db import get_current_user
 
 router = APIRouter(prefix="/api/youtube", tags=["YouTube"])
@@ -28,6 +29,12 @@ class OAuthCallbackRequest(BaseModel):
     """OAuth 回调请求模型"""
     code: str
     state: Optional[str] = None
+
+
+class CreateReportTaskRequest(BaseModel):
+    """创建报告任务请求"""
+    days_range: int = Field(default=1, ge=1, le=3, description="分析天数范围 (1-3天)")
+    channel_limit: int = Field(default=10, ge=1, le=50, description="频道数量限制")
 
 
 @router.post("/analyze")
@@ -362,4 +369,166 @@ async def get_channel_videos(
             "success": False,
             "data": [],
             "message": f"获取频道视频失败: {str(e)}"
+        }
+
+
+# ==================== 报告生成端点 ====================
+
+@router.post("/report/create")
+async def create_report_task(
+    request: CreateReportTaskRequest,
+    current_user = Depends(get_current_user)
+):
+    """
+    创建 YouTube 财经视频解读报告任务
+    
+    - **days_range**: 分析天数范围 (1-3天)
+    - **channel_limit**: 频道数量限制
+    """
+    try:
+        service = get_youtube_report_service()
+        result = await service.create_task(
+            user_id=str(current_user['id']),
+            days_range=request.days_range,
+            channel_limit=request.channel_limit
+        )
+        
+        return {
+            "success": True,
+            "data": result,
+            "message": "报告任务已创建"
+        }
+    except Exception as e:
+        return {
+            "success": False,
+            "data": None,
+            "message": f"创建报告任务失败: {str(e)}"
+        }
+
+
+@router.get("/report/tasks")
+async def list_report_tasks(
+    status: Optional[str] = Query(None, description="任务状态: pending|processing|completed|failed"),
+    page: int = Query(1, ge=1),
+    page_size: int = Query(20, ge=1, le=100),
+    current_user = Depends(get_current_user)
+):
+    """
+    获取用户的报告任务列表
+    """
+    try:
+        service = get_youtube_report_service()
+        result = await service.list_tasks(
+            user_id=str(current_user['id']),
+            status=status,
+            page=page,
+            page_size=page_size
+        )
+        
+        return {
+            "success": True,
+            "data": result,
+            "message": f"获取到 {len(result['tasks'])} 个任务"
+        }
+    except Exception as e:
+        return {
+            "success": False,
+            "data": None,
+            "message": f"获取任务列表失败: {str(e)}"
+        }
+
+
+@router.get("/report/tasks/{task_id}")
+async def get_report_task(
+    task_id: str,
+    current_user = Depends(get_current_user)
+):
+    """
+    获取报告任务详情
+    """
+    try:
+        service = get_youtube_report_service()
+        task = await service.get_task(task_id, str(current_user['id']))
+        
+        if not task:
+            return {
+                "success": False,
+                "data": None,
+                "message": "任务不存在"
+            }
+        
+        return {
+            "success": True,
+            "data": task,
+            "message": "获取任务成功"
+        }
+    except Exception as e:
+        return {
+            "success": False,
+            "data": None,
+            "message": f"获取任务失败: {str(e)}"
+        }
+
+
+@router.get("/report/tasks/{task_id}/result")
+async def get_report_task_result(
+    task_id: str,
+    current_user = Depends(get_current_user)
+):
+    """
+    获取报告任务结果
+    """
+    try:
+        service = get_youtube_report_service()
+        result = await service.get_task_result(task_id, str(current_user['id']))
+        
+        if not result:
+            return {
+                "success": False,
+                "data": None,
+                "message": "任务结果不存在或任务未完成"
+            }
+        
+        return {
+            "success": True,
+            "data": result,
+            "message": "获取结果成功"
+        }
+    except Exception as e:
+        return {
+            "success": False,
+            "data": None,
+            "message": f"获取结果失败: {str(e)}"
+        }
+
+
+@router.delete("/report/tasks/{task_id}")
+async def delete_report_task(
+    task_id: str,
+    current_user = Depends(get_current_user)
+):
+    """
+    删除报告任务
+    """
+    try:
+        service = get_youtube_report_service()
+        success = await service.delete_task(task_id, str(current_user['id']))
+        
+        if not success:
+            return {
+                "success": False,
+                "data": None,
+                "message": "任务不存在或删除失败"
+            }
+        
+        return {
+            "success": True,
+            "data": None,
+            "message": "任务已删除"
+        }
+    except Exception as e:
+        return {
+            "success": False,
+            "data": None,
+            "message": f"删除任务失败: {str(e)}"
         }

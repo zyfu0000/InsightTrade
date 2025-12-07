@@ -140,6 +140,33 @@
     <!-- 报告详情弹窗组件化（预留） -->
     <TaskReportDialog v-model="reportVisible" :sections="reportSections" @close="reportVisible=false" />
 
+    <!-- 🔥 YouTube 报告详情弹窗 -->
+    <el-dialog
+      v-model="youtubeReportVisible"
+      title="📊 YouTube 财经视频解读报告"
+      width="80%"
+      :close-on-click-modal="false"
+      draggable
+    >
+      <div class="youtube-report-content">
+        <div class="markdown-body" v-html="renderMarkdown(youtubeReportContent)"></div>
+      </div>
+      
+      <template #footer>
+        <div class="dialog-footer">
+          <el-button @click="copyYouTubeReport" type="primary">
+            复制报告
+          </el-button>
+          <el-button @click="downloadYouTubeReport" type="success">
+            下载报告
+          </el-button>
+          <el-button @click="youtubeReportVisible = false">
+            关闭
+          </el-button>
+        </div>
+      </template>
+    </el-dialog>
+
   </div>
 </template>
 
@@ -149,6 +176,8 @@ import { useRouter, useRoute } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { List, Refresh, Download } from '@element-plus/icons-vue'
 import { analysisApi } from '@/api/analysis'
+import { getReportTasks, getReportTask, deleteReportTask } from '@/api/youtube'
+import type { YouTubeReportTask } from '@/api/youtube'
 import { marked } from 'marked'
 import TaskResultDialog from '@/components/Global/TaskResultDialog.vue'
 import TaskReportDialog from '@/components/Global/TaskReportDialog.vue'
@@ -295,6 +324,31 @@ const loadList = async () => {
       total.value = body.total ?? tasks.length
     }
 
+    // 🔥 同时加载 YouTube 报告任务
+    try {
+      const ytRes = await getReportTasks({
+        status: statusParam.value,
+        page: currentPage.value,
+        page_size: pageSize.value
+      })
+      if (ytRes.success && ytRes.data?.tasks) {
+        // 将 YouTube 报告任务转换为统一格式并合并
+        const ytTasks = ytRes.data.tasks.map((t: YouTubeReportTask) => ({
+          ...t,
+          task_type: 'youtube_report',  // 标记任务类型
+          stock_code: t.stock_code || 'YouTube',
+          stock_name: t.stock_name || `财经视频报告(${t.days_range}天)`,
+          start_time: t.started_at,
+          created_at: t.created_at
+        }))
+        tasks = [...tasks, ...ytTasks]
+        // 按创建时间排序
+        tasks.sort((a: any, b: any) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime())
+      }
+    } catch (e) {
+      console.warn('加载 YouTube 报告任务失败:', e)
+    }
+
     list.value = tasks
 
     // 为运行中的任务连接 WebSocket
@@ -354,19 +408,58 @@ const currentRow = ref<any>(null)
 const openResult = async (row:any) => {
   currentRow.value = row
   try {
-    const res = await analysisApi.getTaskResult(row.task_id)
-    const body = (res as any)?.data?.data || {}
-    currentResult.value = body
-    resultVisible.value = true
+    // 🔥 判断是否为 YouTube 报告任务
+    if (row.task_type === 'youtube_report') {
+      const res = await getReportTask(row.task_id)
+      if (res.success && res.data) {
+        currentResult.value = {
+          report: res.data.result?.report || '',
+          total_channels: res.data.result?.total_channels || 0,
+          total_videos: res.data.result?.total_videos || 0,
+          task_type: 'youtube_report'
+        }
+        resultVisible.value = true
+      } else {
+        ElMessage.error('获取结果失败')
+      }
+    } else {
+      const res = await analysisApi.getTaskResult(row.task_id)
+      const body = (res as any)?.data?.data || {}
+      currentResult.value = body
+      resultVisible.value = true
+    }
   } catch (e:any) {
     ElMessage.error('获取结果失败')
   }
 }
 
 const openReport = (row:any) => {
+  // 🔥 YouTube 报告任务直接显示报告内容
+  if (row.task_type === 'youtube_report') {
+    openYouTubeReport(row)
+    return
+  }
   const id = row?.task_id || row?.analysis_id || row?.id
   if (!id) return ElMessage.warning('未找到报告ID')
   router.push({ name: 'ReportDetail', params: { id } })
+}
+
+// 🔥 新增：打开 YouTube 报告详情
+const youtubeReportVisible = ref(false)
+const youtubeReportContent = ref('')
+
+const openYouTubeReport = async (row: any) => {
+  try {
+    const res = await getReportTask(row.task_id)
+    if (res.success && res.data?.result?.report) {
+      youtubeReportContent.value = res.data.result.report
+      youtubeReportVisible.value = true
+    } else {
+      ElMessage.error('报告内容不存在')
+    }
+  } catch (e) {
+    ElMessage.error('获取报告失败')
+  }
 }
 
 const retryTask = (row:any) => { ElMessage.info('重试功能待实现') }
@@ -460,7 +553,14 @@ const deleteTask = async (row: any) => {
     }
 
     loading.value = true
-    await analysisApi.deleteTask(taskId)
+    
+    // 🔥 判断是否为 YouTube 报告任务
+    if (row.task_type === 'youtube_report') {
+      await deleteReportTask(taskId)
+    } else {
+      await analysisApi.deleteTask(taskId)
+    }
+    
     ElMessage.success('任务已删除')
     await loadList()
   } catch (e: any) {
@@ -527,6 +627,32 @@ import { formatDateTime } from '@/utils/datetime'
 
 const getStatusText = (status:string) => ({ pending:'等待中', processing:'处理中', completed:'已完成', failed:'失败', cancelled:'已取消' } as any)[status] || status
 const formatTime = (t:string) => t ? formatDateTime(t) : '-'
+
+// 🔥 复制 YouTube 报告
+const copyYouTubeReport = () => {
+  if (youtubeReportContent.value) {
+    navigator.clipboard.writeText(youtubeReportContent.value)
+    ElMessage.success('报告已复制到剪贴板')
+  }
+}
+
+// 🔥 下载 YouTube 报告
+const downloadYouTubeReport = () => {
+  if (youtubeReportContent.value) {
+    const now = new Date()
+    const filename = `YouTube财经报告_${now.getFullYear()}${String(now.getMonth() + 1).padStart(2, '0')}${String(now.getDate()).padStart(2, '0')}.md`
+    
+    const blob = new Blob([youtubeReportContent.value], { type: 'text/markdown' })
+    const url = URL.createObjectURL(blob)
+    const a = document.createElement('a')
+    a.href = url
+    a.download = filename
+    a.click()
+    URL.revokeObjectURL(url)
+    
+    ElMessage.success('报告已下载')
+  }
+}
 </script>
 
 <style scoped lang="scss">
@@ -537,6 +663,73 @@ const formatTime = (t:string) => t ? formatDateTime(t) : '-'
   .tabs-card { margin-bottom: 16px; }
   .list-header { display:flex; justify-content: space-between; align-items: center; margin-bottom: 12px; gap:8px; }
   .pagination-wrapper { display:flex; justify-content:center; margin-top: 16px; }
+}
+
+// 🔥 YouTube 报告对话框样式
+.youtube-report-content {
+  max-height: 70vh;
+  overflow-y: auto;
+  padding: 20px;
+  background: #f9fafb;
+  border-radius: 8px;
+
+  .markdown-body {
+    background: white;
+    padding: 24px;
+    border-radius: 8px;
+    line-height: 1.8;
+
+    :deep(h1) {
+      color: #303133;
+      border-bottom: 2px solid #409eff;
+      padding-bottom: 10px;
+      margin-bottom: 20px;
+    }
+
+    :deep(h2) {
+      color: #409eff;
+      margin-top: 30px;
+      margin-bottom: 15px;
+    }
+
+    :deep(h3) {
+      color: #606266;
+      margin-top: 20px;
+      margin-bottom: 10px;
+    }
+
+    :deep(h4) {
+      color: #909399;
+      margin-top: 15px;
+      margin-bottom: 10px;
+    }
+
+    :deep(ul), :deep(ol) {
+      padding-left: 25px;
+      margin: 10px 0;
+    }
+
+    :deep(li) {
+      margin: 5px 0;
+    }
+
+    :deep(hr) {
+      border: none;
+      border-top: 1px solid #dcdfe6;
+      margin: 20px 0;
+    }
+
+    :deep(strong) {
+      color: #303133;
+      font-weight: 600;
+    }
+  }
+}
+
+.dialog-footer {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
 }
 </style>
 

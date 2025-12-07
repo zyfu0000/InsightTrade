@@ -194,33 +194,6 @@
         </el-button>
       </el-empty>
     </div>
-
-    <!-- 财经报告对话框 -->
-    <el-dialog
-      v-model="reportDialogVisible"
-      title="📊 财经博主视频分析报告"
-      width="80%"
-      :close-on-click-modal="false"
-      draggable
-    >
-      <div class="report-content">
-        <div class="markdown-body" v-html="renderMarkdown(financeReport)"></div>
-      </div>
-      
-      <template #footer>
-        <div class="dialog-footer">
-          <el-button @click="copyReport" :icon="CopyDocument" type="primary">
-            复制报告
-          </el-button>
-          <el-button @click="downloadReport" :icon="Download" type="success">
-            下载报告
-          </el-button>
-          <el-button @click="reportDialogVisible = false">
-            关闭
-          </el-button>
-        </div>
-      </template>
-    </el-dialog>
   </div>
 </template>
 
@@ -248,7 +221,8 @@ import {
   revokeOAuth,
   getSubscriptions,
   getChannelVideos,
-  analyzeYouTubeVideo
+  analyzeYouTubeVideo,
+  createReportTask
 } from '@/api/youtube'
 import type {
   YouTubeUserInfo,
@@ -256,7 +230,10 @@ import type {
   YouTubeVideo,
   YouTubeAnalysisResponse
 } from '@/api/youtube'
+import { useRouter } from 'vue-router'
 import { marked } from 'marked'
+
+const router = useRouter()
 
 // 认证状态
 const isAuthenticated = ref(false)
@@ -278,8 +255,6 @@ const analysisResult = ref<YouTubeAnalysisResponse | null>(null)
 
 // 财经报告生成
 const generatingReport = ref(false)
-const financeReport = ref<string>('')
-const reportDialogVisible = ref(false)
 const reportDaysRange = ref(1) // 报告日期范围，默认1天
 
 // 初始化
@@ -508,27 +483,7 @@ const formatDate = (dateStr: string) => {
   return `${Math.floor(days / 365)}年前`
 }
 
-// 判断是否为财经相关频道
-const isFinanceChannel = (channel: YouTubeSubscription): boolean => {
-  const financeKeywords = [
-    '财经', '金融', '投资', '股票', '基金', '理财', '经济', '商业',
-    'finance', 'investment', 'stock', 'market', 'trading', 'economy',
-    'money', 'wealth', 'business', 'crypto', '加密', '币'
-  ]
-  
-  const channelText = (channel.title + ' ' + channel.description).toLowerCase()
-  return financeKeywords.some(keyword => channelText.includes(keyword.toLowerCase()))
-}
-
-// 判断视频是否在最近N天内发布
-const isRecentVideo = (video: YouTubeVideo): boolean => {
-  const videoDate = new Date(video.published_at)
-  const now = new Date()
-  const diffDays = Math.floor((now.getTime() - videoDate.getTime()) / (1000 * 60 * 60 * 24))
-  return diffDays <= reportDaysRange.value
-}
-
-// 生成财经报告
+// 生成财经报告 - 调用后端接口
 const generateFinanceReport = async () => {
   if (!isAuthenticated.value || subscriptions.value.length === 0) {
     ElMessage.warning('请先绑定账号并加载订阅列表')
@@ -536,200 +491,29 @@ const generateFinanceReport = async () => {
   }
 
   generatingReport.value = true
-  financeReport.value = ''
 
   try {
-    ElMessage.info('开始生成解读报告，请稍候...')
+    const response = await createReportTask({
+      days_range: reportDaysRange.value,
+      channel_limit: 10
+    })
 
-    // 1. 过滤财经博主（测试模式：只用前2个）
-    const financeChannels = subscriptions.value.filter(isFinanceChannel).slice(0, 10)
-    
-    if (financeChannels.length === 0) {
-      ElMessage.warning('未找到财经相关的订阅频道')
-      generatingReport.value = false
-      return
+    if (response.success && response.data) {
+      ElMessage.success(`任务已创建！任务ID: ${response.data.task_id}`)
+      ElMessage.info('报告生成中，请前往"任务中心"查看进度')
+      
+      // 跳转到任务中心
+      setTimeout(() => {
+        router.push({ path: '/tasks', query: { tab: 'running' } })
+      }, 1500)
+    } else {
+      ElMessage.error(response.message || '创建任务失败')
     }
-
-    ElMessage.success(`找到 ${financeChannels.length} 个财经频道，开始分析视频...`)
-
-    // 2. 存储所有需要分析的视频和解读结果
-    interface VideoAnalysis {
-      channel: YouTubeSubscription
-      video: YouTubeVideo
-      analysis: YouTubeAnalysisResponse
-    }
-    const allAnalyses: VideoAnalysis[] = []
-
-    // 3. 遍历每个财经频道
-    for (const channel of financeChannels) {
-      try {
-        // 获取频道视频
-        const videosResponse = await getChannelVideos(channel.id, 20)
-        if (!videosResponse.success || !videosResponse.data) {
-          console.warn(`获取频道 ${channel.title} 的视频失败`)
-          continue
-        }
-
-        // 过滤最近N天的视频
-        const recentVideos = videosResponse.data.filter(video => isRecentVideo(video))
-        
-        if (recentVideos.length === 0) {
-          console.log(`频道 ${channel.title} 最近${reportDaysRange.value}天无新视频`)
-          continue
-        }
-
-        ElMessage.info(`正在分析 ${channel.title} 的 ${recentVideos.length} 个视频...`)
-
-        // 分析每个视频
-        for (const video of recentVideos) {
-          try {
-            const analysisResponse = await analyzeYouTubeVideo({
-              video_url: video.url
-            })
-
-            if (analysisResponse.success && analysisResponse.data) {
-              allAnalyses.push({
-                channel,
-                video,
-                analysis: analysisResponse.data
-              })
-              
-              // 添加延迟，避免请求过快
-              await new Promise(resolve => setTimeout(resolve, 1000))
-            }
-          } catch (error) {
-            console.error(`分析视频 ${video.title} 失败:`, error)
-          }
-        }
-      } catch (error) {
-        console.error(`处理频道 ${channel.title} 失败:`, error)
-      }
-    }
-
-    if (allAnalyses.length === 0) {
-      ElMessage.warning('未找到可分析的视频')
-      generatingReport.value = false
-      return
-    }
-
-    // 4. 生成报告
-    const report = generateReportContent(allAnalyses, financeChannels.length)
-    financeReport.value = report
-    reportDialogVisible.value = true
-
-    ElMessage.success(`解读报告生成完成！共分析 ${allAnalyses.length} 个视频`)
   } catch (error: any) {
-    console.error('生成解读报告失败:', error)
-    ElMessage.error('生成报告失败: ' + (error.message || '未知错误'))
+    console.error('创建报告任务失败:', error)
+    ElMessage.error('创建任务失败: ' + (error.message || '未知错误'))
   } finally {
     generatingReport.value = false
-  }
-}
-
-// 生成报告内容
-const generateReportContent = (analyses: any[], totalChannels: number): string => {
-  const now = new Date()
-  const reportDate = now.toLocaleString('zh-CN', { 
-    year: 'numeric', 
-    month: '2-digit', 
-    day: '2-digit',
-    hour: '2-digit',
-    minute: '2-digit'
-  })
-
-  let report = `# 📊 财经博主视频分析报告\n\n`
-  report += `**生成时间**: ${reportDate}\n\n`
-  report += `**分析范围**: 最近 ${reportDaysRange.value} 天视频\n\n`
-  report += `**财经频道数**: ${totalChannels} 个\n\n`
-  report += `**分析视频数**: ${analyses.length} 个\n\n`
-  report += `---\n\n`
-
-  // 一、总体结论
-  report += `## 📈 一、总体结论\n\n`
-  
-  // 按频道分组统计
-  const channelGroups = new Map<string, any[]>()
-  analyses.forEach(item => {
-    const channelId = item.channel.id
-    if (!channelGroups.has(channelId)) {
-      channelGroups.set(channelId, [])
-    }
-    channelGroups.get(channelId)!.push(item)
-  })
-
-  // 生成总体摘要
-  report += `### 核心观点汇总\n\n`
-  
-  const summaryPoints: string[] = []
-  analyses.forEach((item, index) => {
-    // 提取视频标题和关键信息
-    const title = item.video.title
-    const channel = item.channel.title
-    
-    // 尝试从分析中提取关键句（取前100字作为摘要）
-    const analysisText = item.analysis.analysis
-    const firstParagraph = analysisText.split('\n\n')[0] || analysisText.substring(0, 150)
-    
-    summaryPoints.push(`${index + 1}. **${channel}** - ${title}\n   - ${firstParagraph.substring(0, 100)}${firstParagraph.length > 100 ? '...' : ''}`)
-  })
-  
-  report += summaryPoints.join('\n\n') + '\n\n'
-
-  // 二、频道详细分析
-  report += `---\n\n## 📺 二、分频道详细分析\n\n`
-
-  channelGroups.forEach((items) => {
-    const channel = items[0].channel
-    report += `### ${channel.title}\n\n`
-    report += `**频道简介**: ${channel.description || '暂无简介'}\n\n`
-    report += `**本次分析视频数**: ${items.length} 个\n\n`
-
-    items.forEach((item, index) => {
-      const video = item.video
-      const analysis = item.analysis
-
-      report += `#### ${index + 1}. ${video.title}\n\n`
-      report += `- **发布时间**: ${formatDate(video.published_at)}\n`
-      report += `- **分析状态**: ${analysis.cached ? '来自缓存' : '新分析'}\n\n`
-      report += `**详细解读**:\n\n${analysis.analysis}\n\n`
-      report += `---\n\n`
-    })
-  })
-
-  // 三、报告说明
-  report += `## 📝 三、报告说明\n\n`
-  report += `- 本报告由 AI 自动生成，仅供参考\n`
-  report += `- 分析内容基于 YouTube 视频，使用 Gemini AI 模型进行解读\n`
-  report += `- 包含最近${reportDaysRange.value}天发布的所有财经视频\n`
-  report += `- 建议结合多方信息综合判断，谨慎决策\n`
-  report += `- 报告生成时间: ${reportDate}\n`
-
-  return report
-}
-
-// 复制报告
-const copyReport = () => {
-  if (financeReport.value) {
-    navigator.clipboard.writeText(financeReport.value)
-    ElMessage.success('报告已复制到剪贴板')
-  }
-}
-
-// 下载报告
-const downloadReport = () => {
-  if (financeReport.value) {
-    const now = new Date()
-    const filename = `财经报告_${now.getFullYear()}${String(now.getMonth() + 1).padStart(2, '0')}${String(now.getDate()).padStart(2, '0')}.md`
-    
-    const blob = new Blob([financeReport.value], { type: 'text/markdown' })
-    const url = URL.createObjectURL(blob)
-    const a = document.createElement('a')
-    a.href = url
-    a.download = filename
-    a.click()
-    URL.revokeObjectURL(url)
-    
-    ElMessage.success('报告已下载')
   }
 }
 </script>
@@ -994,107 +778,5 @@ const downloadReport = () => {
   justify-content: center;
   align-items: center;
   min-height: calc(100vh - 200px);
-}
-
-// 财经报告对话框样式
-.report-content {
-  max-height: 70vh;
-  overflow-y: auto;
-  padding: 20px;
-  background: #f9fafb;
-  border-radius: 8px;
-
-  .markdown-body {
-    background: white;
-    padding: 24px;
-    border-radius: 8px;
-    line-height: 1.8;
-
-    h1 {
-      color: #303133;
-      border-bottom: 2px solid #409eff;
-      padding-bottom: 10px;
-      margin-bottom: 20px;
-    }
-
-    h2 {
-      color: #409eff;
-      margin-top: 30px;
-      margin-bottom: 15px;
-    }
-
-    h3 {
-      color: #606266;
-      margin-top: 20px;
-      margin-bottom: 10px;
-    }
-
-    h4 {
-      color: #909399;
-      margin-top: 15px;
-      margin-bottom: 10px;
-    }
-
-    ul, ol {
-      padding-left: 25px;
-      margin: 10px 0;
-    }
-
-    li {
-      margin: 5px 0;
-    }
-
-    code {
-      background: #f5f7fa;
-      padding: 2px 6px;
-      border-radius: 3px;
-      color: #e83e8c;
-      font-family: 'Courier New', monospace;
-    }
-
-    pre {
-      background: #f5f7fa;
-      padding: 15px;
-      border-radius: 5px;
-      overflow-x: auto;
-      margin: 15px 0;
-    }
-
-    blockquote {
-      border-left: 4px solid #409eff;
-      padding-left: 15px;
-      margin: 15px 0;
-      color: #606266;
-      background: #f5f7fa;
-      padding: 10px 15px;
-      border-radius: 0 5px 5px 0;
-    }
-
-    hr {
-      border: none;
-      border-top: 1px solid #dcdfe6;
-      margin: 20px 0;
-    }
-
-    strong {
-      color: #303133;
-      font-weight: 600;
-    }
-
-    a {
-      color: #409eff;
-      text-decoration: none;
-
-      &:hover {
-        text-decoration: underline;
-      }
-    }
-  }
-}
-
-.dialog-footer {
-  display: flex;
-  justify-content: flex-end;
-  gap: 10px;
 }
 </style>

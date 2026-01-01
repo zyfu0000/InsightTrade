@@ -28,11 +28,20 @@ class ReportTaskStatus(str, Enum):
     FAILED = "failed"
 
 
-# 财经相关关键词
+# 财经相关关键词（扩展更多）
 FINANCE_KEYWORDS = [
+    # 中文关键词
     '财经', '金融', '投资', '股票', '基金', '理财', '经济', '商业',
+    '加密', '币', '美股', '港股', 'A股', '期货', '外汇', '债券',
+    '资产', '财富', '交易', '分析', '行情', '牛市', '熊市', '大盘',
+    '科技股', '成长股', '价值投资', '量化', '宏观', '研报', '券商',
+    # 英文关键词
     'finance', 'investment', 'stock', 'market', 'trading', 'economy',
-    'money', 'wealth', 'business', 'crypto', '加密', '币'
+    'money', 'wealth', 'business', 'crypto', 'bitcoin', 'ethereum',
+    'forex', 'options', 'futures', 'etf', 'portfolio', 'dividend',
+    'nasdaq', 'nyse', 's&p', 'dow', 'fed', 'interest rate', 'inflation',
+    'earnings', 'ipo', 'spac', 'hedge fund', 'venture', 'fintech',
+    'wallstreet', 'investor', 'trader', 'analysis', 'financial'
 ]
 
 
@@ -50,7 +59,9 @@ def is_recent_video(video: Dict[str, Any], days_range: int) -> bool:
             return False
         video_date = datetime.fromisoformat(published_at.replace('Z', '+00:00'))
         now = datetime.now(video_date.tzinfo) if video_date.tzinfo else datetime.now()
-        diff_days = (now - video_date).days
+        # 🔥 修复：使用 total_seconds() 精确计算，而不是 .days
+        diff_seconds = (now - video_date).total_seconds()
+        diff_days = diff_seconds / (24 * 60 * 60)
         return diff_days <= days_range
     except Exception as e:
         logger.warning(f"解析视频日期失败: {e}")
@@ -79,7 +90,7 @@ class YouTubeReportService:
         self,
         user_id: str,
         days_range: int = 1,
-        channel_limit: int = 10
+        channel_limit: int = 20
     ) -> Dict[str, Any]:
         """
         创建报告生成任务
@@ -193,20 +204,31 @@ class YouTubeReportService:
                     # 过滤最近N天的视频
                     recent_videos = [v for v in videos if is_recent_video(v, days_range)]
                     
+                    logger.info(f"📺 频道 {channel.get('title')}: 获取 {len(videos)} 个视频，最近{days_range}天有 {len(recent_videos)} 个")
+                    
                     if not recent_videos:
-                        logger.info(f"频道 {channel.get('title')} 最近{days_range}天无新视频")
                         continue
                     
-                    # 分析每个视频
+                    # 分析每个视频（带重试机制）
                     for video in recent_videos:
                         try:
                             video_url = video.get('url', '')
                             if not video_url:
+                                logger.warning(f"视频URL为空，跳过: {video.get('title', '')}")
                                 continue
                             
-                            result = analyze_youtube_video(video_url=video_url)
+                            # 🔥 添加重试机制
+                            result = None
+                            max_retries = 2
+                            for retry in range(max_retries):
+                                result = analyze_youtube_video(video_url=video_url)
+                                if result.get('success'):
+                                    break
+                                elif retry < max_retries - 1:
+                                    logger.warning(f"视频分析失败，重试 {retry + 1}/{max_retries}: {video.get('title', '')}")
+                                    await asyncio.sleep(2)
                             
-                            if result.get('success'):
+                            if result and result.get('success'):
                                 all_analyses.append({
                                     'channel': channel,
                                     'video': video,
@@ -215,12 +237,15 @@ class YouTubeReportService:
                                         'cached': result.get('from_cache', False)
                                     }
                                 })
+                                logger.info(f"✅ 分析成功: {video.get('title', '')[:30]}...")
+                            else:
+                                logger.warning(f"❌ 视频分析最终失败: {video.get('title', '')}, 错误: {result.get('error', '未知')}")
                             
                             # 添加延迟避免请求过快
                             await asyncio.sleep(1)
                             
                         except Exception as e:
-                            logger.warning(f"分析视频失败: {video.get('title', '')}, 错误: {e}")
+                            logger.warning(f"分析视频异常: {video.get('title', '')}, 错误: {e}")
                             
                 except Exception as e:
                     logger.warning(f"处理频道失败: {channel.get('title', '')}, 错误: {e}")

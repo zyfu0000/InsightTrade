@@ -495,7 +495,7 @@ const generateFinanceReport = async () => {
   try {
     const response = await createReportTask({
       days_range: reportDaysRange.value,
-      channel_limit: 10
+      channel_limit: 20
     })
 
     if (response.success && response.data) {

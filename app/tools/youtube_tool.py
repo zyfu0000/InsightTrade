@@ -158,10 +158,13 @@ def analyze_youtube_video(
         
         # 可用的模型列表
         available_models = [
-            {"name": "gemini-2.5-pro", "timeout": 300},
-            {"name": "gemini-2.5-pro-exp", "timeout": 300},
+            {"name": "gemini-3-pro-preview", "timeout": 300},
+            {"name": "gemini-3-flash-preview", "timeout": 300},
             {"name": "gemini-2.5-flash", "timeout": 300},
-            {"name": "gemini-2.0-flash-exp", "timeout": 300}
+            {"name": "gemini-2.5-flash-lite", "timeout": 300},
+            {"name": "gemini-2.5-pro", "timeout": 300},
+            {"name": "gemini-2.0-flash", "timeout": 300},
+            {"name": "gemini-2.0-flash-lite", "timeout": 300},
         ]
         
         headers = {

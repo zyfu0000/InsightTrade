@@ -13,6 +13,9 @@
           </p>
         </div>
         <div class="header-actions">
+          <el-button @click="showAccountConfig" :icon="Setting" type="warning" plain>
+            账号配置
+          </el-button>
           <el-button @click="showHistory" :icon="Clock" type="primary" plain>
             查看历史
           </el-button>
@@ -32,29 +35,116 @@
             <template #header>
               <div class="card-header">
                 <h3>🐦 推文分析</h3>
-                <el-tag type="info" size="small">批量分析</el-tag>
+                <el-tag :type="accountStatus.configured ? 'success' : 'warning'" size="small">
+                  {{ accountStatus.configured ? `@${accountStatus.username}` : '未配置账号' }}
+                </el-tag>
               </div>
             </template>
 
             <el-form :model="analysisForm" class="analysis-form">
-              <el-form-item required>
+              <!-- 分析模式切换 -->
+              <el-form-item>
                 <template #label>
-                  <span style="font-size: 14px; font-weight: 600;">推文内容</span>
+                  <span style="font-size: 14px; font-weight: 600;">分析模式</span>
                 </template>
-                <el-input
-                  v-model="tweetsText"
-                  type="textarea"
-                  :rows="8"
-                  placeholder="输入多条推文，每行一条：&#10;&#10;推文1的内容...&#10;推文2的内容...&#10;推文3的内容..."
-                  clearable
+                <el-radio-group v-model="analysisMode" size="large" style="width: 100%">
+                  <el-radio-button value="manual">
+                    <el-icon><Edit /></el-icon>
+                    手动输入
+                  </el-radio-button>
+                  <el-radio-button value="search">
+                    <el-icon><Search /></el-icon>
+                    搜索关键词
+                  </el-radio-button>
+                  <el-radio-button value="user">
+                    <el-icon><User /></el-icon>
+                    分析用户
+                  </el-radio-button>
+                </el-radio-group>
+              </el-form-item>
+
+              <!-- 手动输入模式 -->
+              <template v-if="analysisMode === 'manual'">
+                <el-form-item required>
+                  <template #label>
+                    <span style="font-size: 14px; font-weight: 600;">推文内容</span>
+                  </template>
+                  <el-input
+                    v-model="tweetsText"
+                    type="textarea"
+                    :rows="8"
+                    placeholder="输入多条推文，每行一条：&#10;&#10;推文1的内容...&#10;推文2的内容...&#10;推文3的内容..."
+                    clearable
+                  />
+                  <div class="input-hint">
+                    <el-icon><InfoFilled /></el-icon>
+                    每行一条推文，支持批量分析
+                  </div>
+                  <div class="tweet-count">
+                    已输入 <el-tag size="small" type="primary">{{ tweetCount }}</el-tag> 条推文
+                  </div>
+                </el-form-item>
+              </template>
+
+              <!-- 搜索关键词模式 -->
+              <template v-if="analysisMode === 'search'">
+                <el-form-item required>
+                  <template #label>
+                    <span style="font-size: 14px; font-weight: 600;">搜索关键词</span>
+                  </template>
+                  <el-input
+                    v-model="searchQuery"
+                    placeholder="输入搜索关键词，如：AI, $BTC, #Crypto..."
+                    size="large"
+                    clearable
+                  >
+                    <template #prefix>
+                      <el-icon><Search /></el-icon>
+                    </template>
+                  </el-input>
+                  <div class="input-hint">
+                    <el-icon><InfoFilled /></el-icon>
+                    将从 X 平台搜索相关推文并进行分析
+                  </div>
+                </el-form-item>
+              </template>
+
+              <!-- 分析用户模式 -->
+              <template v-if="analysisMode === 'user'">
+                <el-form-item required>
+                  <template #label>
+                    <span style="font-size: 14px; font-weight: 600;">用户名</span>
+                  </template>
+                  <el-input
+                    v-model="targetUsername"
+                    placeholder="输入用户名（不含@符号），如：elonmusk"
+                    size="large"
+                    clearable
+                  >
+                    <template #prefix>
+                      <span style="color: #909399;">@</span>
+                    </template>
+                  </el-input>
+                  <div class="input-hint">
+                    <el-icon><InfoFilled /></el-icon>
+                    将获取该用户的最新推文并进行分析
+                  </div>
+                </el-form-item>
+              </template>
+
+              <!-- 推文数量（搜索/用户模式） -->
+              <el-form-item v-if="analysisMode !== 'manual'">
+                <template #label>
+                  <span style="font-size: 14px; font-weight: 600;">推文数量</span>
+                </template>
+                <el-slider
+                  v-model="tweetLimit"
+                  :min="5"
+                  :max="50"
+                  :step="5"
+                  show-stops
+                  :marks="{ 5: '5', 20: '20', 35: '35', 50: '50' }"
                 />
-                <div class="input-hint">
-                  <el-icon><InfoFilled /></el-icon>
-                  每行一条推文，支持批量分析。AI 将自动选择最佳模型
-                </div>
-                <div class="tweet-count">
-                  已输入 <el-tag size="small" type="primary">{{ tweetCount }}</el-tag> 条推文
-                </div>
               </el-form-item>
 
               <el-form-item>
@@ -79,7 +169,7 @@
                       <span class="option-desc">分析市场情绪</span>
                     </div>
                   </el-option>
-                  <el-option label="📈 趋势洞察" value="trend">
+                  <el-option label="📈 趋势洞察" value="trends">
                     <div class="option-item">
                       <span>📈 趋势洞察</span>
                       <span class="option-desc">发现热点趋势</span>
@@ -107,8 +197,8 @@
                   size="large"
                   style="width: 100%"
                   :loading="analyzing"
-                  @click="analyzeTweets"
-                  :disabled="tweetCount === 0"
+                  @click="startAnalysis"
+                  :disabled="!canAnalyze"
                 >
                   <el-icon v-if="!analyzing"><Search /></el-icon>
                   {{ analyzing ? '分析中...' : '开始分析' }}
@@ -150,7 +240,7 @@
               <el-skeleton :rows="10" animated />
               <div class="loading-text">
                 <el-icon class="is-loading"><Loading /></el-icon>
-                正在分析推文内容，请稍候...
+                {{ getLoadingText() }}
               </div>
             </div>
 
@@ -166,13 +256,45 @@
                     <el-tag size="small">{{ result.tweet_count }} 条</el-tag>
                   </el-descriptions-item>
                   <el-descriptions-item label="使用模型">
-                    <el-tag type="primary" size="small">{{ result.model_used }}</el-tag>
+                    <el-tag type="primary" size="small">{{ result.model_used || '系统默认' }}</el-tag>
                   </el-descriptions-item>
                   <el-descriptions-item label="分析时间">
                     {{ formatTime(result.timestamp) }}
                   </el-descriptions-item>
+                  <el-descriptions-item v-if="result.query" label="搜索关键词">
+                    <el-tag type="warning" size="small">{{ result.query }}</el-tag>
+                  </el-descriptions-item>
+                  <el-descriptions-item v-if="result.target_user" label="目标用户">
+                    <el-tag type="success" size="small">@{{ result.target_user }}</el-tag>
+                  </el-descriptions-item>
                 </el-descriptions>
               </div>
+
+              <!-- 抓取的推文列表（可折叠） -->
+              <el-collapse v-if="result.tweets && result.tweets.length > 0" class="tweets-collapse">
+                <el-collapse-item>
+                  <template #title>
+                    <span class="collapse-title">
+                      <el-icon><ChatLineSquare /></el-icon>
+                      查看抓取的推文 ({{ result.tweets.length }} 条)
+                    </span>
+                  </template>
+                  <div class="tweets-list">
+                    <div v-for="(tweet, index) in result.tweets" :key="tweet.id || index" class="tweet-item">
+                      <div class="tweet-header">
+                        <span class="tweet-user">@{{ tweet.user?.screen_name || 'unknown' }}</span>
+                        <span class="tweet-time">{{ tweet.created_at }}</span>
+                      </div>
+                      <div class="tweet-text">{{ tweet.text }}</div>
+                      <div class="tweet-stats">
+                        <span>❤️ {{ tweet.favorite_count || 0 }}</span>
+                        <span>🔁 {{ tweet.retweet_count || 0 }}</span>
+                        <span>💬 {{ tweet.reply_count || 0 }}</span>
+                      </div>
+                    </div>
+                  </div>
+                </el-collapse-item>
+              </el-collapse>
 
               <el-divider />
 
@@ -220,7 +342,7 @@
         </el-table-column>
         <el-table-column prop="model_used" label="模型" width="180">
           <template #default="{ row }">
-            <el-tag type="info" size="small">{{ row.model_used }}</el-tag>
+            <el-tag type="info" size="small">{{ row.model_used || '系统默认' }}</el-tag>
           </template>
         </el-table-column>
         <el-table-column prop="timestamp" label="分析时间" width="180">
@@ -237,11 +359,57 @@
         </el-table-column>
       </el-table>
     </el-dialog>
+
+    <!-- 账号配置对话框 -->
+    <el-dialog v-model="accountConfigVisible" title="X 账号配置" width="500px" draggable>
+      <el-alert
+        type="warning"
+        :closable="false"
+        show-icon
+        style="margin-bottom: 20px"
+      >
+        <template #title>
+          建议使用专用测试账号，避免使用主账号
+        </template>
+      </el-alert>
+      
+      <el-form :model="accountForm" label-width="100px">
+        <el-form-item label="用户名">
+          <el-input v-model="accountForm.username" placeholder="X 用户名" />
+        </el-form-item>
+        <el-form-item label="密码">
+          <el-input v-model="accountForm.password" type="password" placeholder="X 密码" show-password />
+        </el-form-item>
+      </el-form>
+      
+      <div class="account-status" v-if="accountStatus.configured">
+        <el-descriptions :column="1" border size="small">
+          <el-descriptions-item label="当前账号">
+            @{{ accountStatus.username }}
+          </el-descriptions-item>
+          <el-descriptions-item label="Cookies 状态">
+            <el-tag :type="accountStatus.cookies_valid ? 'success' : 'warning'" size="small">
+              {{ accountStatus.cookies_valid ? '有效' : '需要重新登录' }}
+            </el-tag>
+          </el-descriptions-item>
+          <el-descriptions-item label="上次登录" v-if="accountStatus.last_login">
+            {{ accountStatus.last_login }}
+          </el-descriptions-item>
+        </el-descriptions>
+      </div>
+      
+      <template #footer>
+        <el-button @click="accountConfigVisible = false">取消</el-button>
+        <el-button type="primary" @click="saveAccountConfig" :loading="savingAccount">
+          保存配置
+        </el-button>
+      </template>
+    </el-dialog>
   </div>
 </template>
 
 <script setup lang="ts">
-import { ref, reactive, computed } from 'vue'
+import { ref, reactive, computed, onMounted } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import {
   ChatDotSquare,
@@ -255,11 +423,25 @@ import {
   Download,
   Share,
   ChatLineSquare,
-  MagicStick
+  MagicStick,
+  Setting,
+  Edit,
+  User
 } from '@element-plus/icons-vue'
-import { analyzeXTweets, getXAnalysisHistory, clearXTweetsCache } from '@/api/xtweets'
+import {
+  analyzeXTweets,
+  searchXTweets,
+  getUserTweets,
+  getXAnalysisHistory,
+  clearXTweetsCache,
+  configureXAccount,
+  getXAccountStatus
+} from '@/api/xtweets'
 import type { XTweetAnalysisResponse, AnalysisType } from '@/api/xtweets'
 import { marked } from 'marked'
+
+// 分析模式
+const analysisMode = ref<'manual' | 'search' | 'user'>('manual')
 
 // 表单数据
 const analysisForm = reactive({
@@ -268,13 +450,34 @@ const analysisForm = reactive({
   custom_prompt: ''
 })
 
-// 推文文本
+// 推文文本（手动输入模式）
 const tweetsText = ref('')
+
+// 搜索关键词（搜索模式）
+const searchQuery = ref('')
+
+// 目标用户名（用户模式）
+const targetUsername = ref('')
+
+// 推文数量限制
+const tweetLimit = ref(20)
 
 // 计算推文数量
 const tweetCount = computed(() => {
   const tweets = tweetsText.value.split('\n').filter(t => t.trim())
   return tweets.length
+})
+
+// 是否可以分析
+const canAnalyze = computed(() => {
+  if (analysisMode.value === 'manual') {
+    return tweetCount.value > 0
+  } else if (analysisMode.value === 'search') {
+    return searchQuery.value.trim().length > 0
+  } else if (analysisMode.value === 'user') {
+    return targetUsername.value.trim().length > 0
+  }
+  return false
 })
 
 // 状态
@@ -283,41 +486,113 @@ const result = ref<XTweetAnalysisResponse | null>(null)
 const historyVisible = ref(false)
 const historyList = ref<XTweetAnalysisResponse[]>([])
 
+// 账号配置
+const accountConfigVisible = ref(false)
+const accountForm = reactive({
+  username: '',
+  password: ''
+})
+const accountStatus = ref({
+  configured: false,
+  username: '',
+  cookies_valid: false,
+  last_login: null as string | null
+})
+const savingAccount = ref(false)
+
+// 获取加载文本
+const getLoadingText = () => {
+  if (analysisMode.value === 'search') {
+    return `正在搜索 "${searchQuery.value}" 相关推文并分析...`
+  } else if (analysisMode.value === 'user') {
+    return `正在获取 @${targetUsername.value} 的推文并分析...`
+  }
+  return '正在分析推文内容，请稍候...'
+}
+
 // 加载示例
 const loadExample = () => {
-  tweetsText.value = `Just announced: Major breakthrough in AI technology! 🚀
+  if (analysisMode.value === 'manual') {
+    tweetsText.value = `Just announced: Major breakthrough in AI technology! 🚀
 The market is responding positively to the latest earnings report.
 Investors should watch closely for the next quarter's performance.
 Breaking: New regulations may impact tech sector growth.
 Analysts predict a bullish trend for semiconductor stocks.`
-  ElMessage.success('已加载示例推文')
+  } else if (analysisMode.value === 'search') {
+    searchQuery.value = '$BTC crypto'
+  } else if (analysisMode.value === 'user') {
+    targetUsername.value = 'elonmusk'
+  }
+  ElMessage.success('已加载示例')
 }
 
 // 清空输入
 const clearInput = () => {
   tweetsText.value = ''
+  searchQuery.value = ''
+  targetUsername.value = ''
   analysisForm.custom_prompt = ''
 }
 
-// 分析推文
-const analyzeTweets = async () => {
-  const tweets = tweetsText.value.split('\n').filter(t => t.trim())
-  if (tweets.length === 0) {
-    ElMessage.warning('请输入至少一条推文')
-    return
-  }
-
+// 开始分析
+const startAnalysis = async () => {
   analyzing.value = true
   result.value = null
-  analysisForm.tweets = tweets
 
   try {
-    const response = await analyzeXTweets(analysisForm)
-    if (response.success) {
+    let response: any
+
+    if (analysisMode.value === 'manual') {
+      // 手动输入模式
+      const tweets = tweetsText.value.split('\n').filter(t => t.trim())
+      if (tweets.length === 0) {
+        ElMessage.warning('请输入至少一条推文')
+        return
+      }
+      
+      // 转换为推文数据格式
+      const tweetsData = tweets.map((text, index) => ({
+        id: `manual_${index}`,
+        text: text.trim(),
+        user: { screen_name: 'manual', name: 'Manual Input' },
+        created_at: new Date().toISOString()
+      }))
+      
+      response = await analyzeXTweets({
+        tweets_data: tweetsData,
+        analysis_type: analysisForm.analysis_type,
+        custom_prompt: analysisForm.custom_prompt || undefined
+      })
+    } else if (analysisMode.value === 'search') {
+      // 搜索模式
+      if (!searchQuery.value.trim()) {
+        ElMessage.warning('请输入搜索关键词')
+        return
+      }
+      
+      response = await searchXTweets({
+        query: searchQuery.value.trim(),
+        limit: tweetLimit.value,
+        analysis_type: analysisForm.analysis_type
+      })
+    } else if (analysisMode.value === 'user') {
+      // 用户模式
+      if (!targetUsername.value.trim()) {
+        ElMessage.warning('请输入用户名')
+        return
+      }
+      
+      response = await getUserTweets(targetUsername.value.trim(), {
+        limit: tweetLimit.value,
+        analysis_type: analysisForm.analysis_type
+      })
+    }
+
+    if (response?.success) {
       result.value = response.data
       ElMessage.success('推文分析完成！')
     } else {
-      ElMessage.error(response.message || '分析失败')
+      ElMessage.error(response?.message || '分析失败')
     }
   } catch (error: any) {
     ElMessage.error(error.message || '分析失败，请重试')
@@ -360,6 +635,55 @@ const clearCache = async () => {
   }
 }
 
+// 显示账号配置
+const showAccountConfig = async () => {
+  await fetchAccountStatus()
+  accountConfigVisible.value = true
+}
+
+// 获取账号状态
+const fetchAccountStatus = async () => {
+  try {
+    const response = await getXAccountStatus()
+    if (response.success) {
+      accountStatus.value = response.data
+      if (response.data.username) {
+        accountForm.username = response.data.username
+      }
+    }
+  } catch (error) {
+    console.error('获取账号状态失败:', error)
+  }
+}
+
+// 保存账号配置
+const saveAccountConfig = async () => {
+  if (!accountForm.username || !accountForm.password) {
+    ElMessage.warning('请填写完整的账号信息')
+    return
+  }
+  
+  savingAccount.value = true
+  try {
+    const response = await configureXAccount({
+      username: accountForm.username,
+      password: accountForm.password
+    })
+    
+    if (response.success) {
+      ElMessage.success('账号配置已保存')
+      accountConfigVisible.value = false
+      await fetchAccountStatus()
+    } else {
+      ElMessage.error(response.message || '保存失败')
+    }
+  } catch (error: any) {
+    ElMessage.error(error.message || '保存失败')
+  } finally {
+    savingAccount.value = false
+  }
+}
+
 // 复制结果
 const copyResult = () => {
   if (result.value) {
@@ -395,9 +719,10 @@ const shareResult = () => {
 
 // 获取分析类型标签
 const getAnalysisTypeLabel = (type: AnalysisType) => {
-  const labels: Record<AnalysisType, string> = {
+  const labels: Record<string, string> = {
     summary: '内容摘要',
     sentiment: '情感分析',
+    trends: '趋势洞察',
     trend: '趋势洞察'
   }
   return labels[type] || type
@@ -412,6 +737,11 @@ const renderMarkdown = (text: string) => {
 const formatTime = (timestamp: string) => {
   return new Date(timestamp).toLocaleString('zh-CN')
 }
+
+// 组件挂载时获取账号状态
+onMounted(() => {
+  fetchAccountStatus()
+})
 </script>
 
 <style scoped lang="scss">
@@ -537,6 +867,59 @@ const formatTime = (timestamp: string) => {
           margin-bottom: 16px;
         }
 
+        .tweets-collapse {
+          margin: 16px 0;
+
+          .collapse-title {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            font-weight: 500;
+          }
+
+          .tweets-list {
+            max-height: 300px;
+            overflow-y: auto;
+
+            .tweet-item {
+              padding: 12px;
+              margin-bottom: 8px;
+              background: #f5f7fa;
+              border-radius: 8px;
+              border-left: 3px solid #1DA1F2;
+
+              .tweet-header {
+                display: flex;
+                justify-content: space-between;
+                margin-bottom: 8px;
+
+                .tweet-user {
+                  font-weight: 600;
+                  color: #1DA1F2;
+                }
+
+                .tweet-time {
+                  font-size: 12px;
+                  color: #909399;
+                }
+              }
+
+              .tweet-text {
+                color: #303133;
+                line-height: 1.6;
+                margin-bottom: 8px;
+              }
+
+              .tweet-stats {
+                display: flex;
+                gap: 16px;
+                font-size: 12px;
+                color: #909399;
+              }
+            }
+          }
+        }
+
         .analysis-text {
           padding: 16px;
           background: #f5f7fa;
@@ -579,6 +962,12 @@ const formatTime = (timestamp: string) => {
         }
       }
     }
+  }
+
+  .account-status {
+    margin-top: 20px;
+    padding-top: 20px;
+    border-top: 1px solid #e4e7ed;
   }
 }
 </style>

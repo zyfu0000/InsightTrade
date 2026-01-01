@@ -34,7 +34,7 @@ class OAuthCallbackRequest(BaseModel):
 class CreateReportTaskRequest(BaseModel):
     """创建报告任务请求"""
     days_range: int = Field(default=1, ge=1, le=3, description="分析天数范围 (1-3天)")
-    channel_limit: int = Field(default=10, ge=1, le=50, description="频道数量限制")
+    channel_limit: int = Field(default=20, ge=1, le=50, description="频道数量限制")
 
 
 @router.post("/analyze")
